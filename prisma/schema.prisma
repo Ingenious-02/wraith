@@ -109,6 +109,30 @@ model HostFnLog {
   @@schema("wraith")
 }
 
+// ─── Stealth Announcements ───────────────────────────────────────────────────
+// Announcements emitted by stealth-announcer contracts (#1320).
+// Filterable by network, viewTag, and ledger range without revealing receiver keys.
+model StealthAnnouncement {
+  id                 Int      @id @default(autoincrement())
+  network            String   @default("testnet")
+  contractId         String
+  ledger             Int
+  ledgerClosedAt     DateTime
+  txHash             String
+  eventId            String
+  version            Int      @default(1)
+  viewTag            Int
+  ephemeralPublicKey String
+  sealedNote         String
+  createdAt          DateTime @default(now())
+
+  @@unique([network, eventId])
+  @@index([network, ledger])
+  @@index([network, viewTag])
+  @@index([network, viewTag, ledger])
+  @@schema("wraith")
+}
+
 // ─── NFT Transfers ────────────────────────────────────────────────────────────
 model NftTransfer {
   id             Int      @id @default(autoincrement())
@@ -664,11 +688,23 @@ model DiscordMember {
   // When the spending account first acted. Looked up once; it cannot change.
   firstSeenAt  DateTime?
 
+  // The last check *attempt*, successful or not, so a member whose check
+  // throws goes to the back of the queue instead of the front. `checkedAt`
+  // stays "when the facts were last read successfully"; the recheck job
+  // orders by this one.
+  lastAttemptAt DateTime?
+  // Checks in a row that threw, and in a row that found the member gone. Each
+  // buys a longer wait before the next attempt (see `recheckDelayMs`), so a
+  // member who keeps failing or has left cannot occupy every run.
+  failedAttempts Int @default(0)
+  absentChecks   Int @default(0)
+
   checkedAt DateTime?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  // The daily job walks members oldest-checked first.
+  // The recheck job walks members oldest-attempted first.
+  @@index([lastAttemptAt])
   @@index([checkedAt])
   @@schema("wraith")
 }
